@@ -69,10 +69,10 @@ def test_finalize_cancel_beats_decline_and_link():
     assert r["outcome"] == "CANCEL_REQUESTED"
 
 
-def test_finalize_recovered_wins_and_no_follow_up():
+def test_finalize_unsubstantiated_recovery_needs_review():
     db.update_customer("cus_001", status="recovered")
     r = finalize_with([("INTENT", {"intent": "decline"})])
-    assert r == {"outcome": "RECOVERED", "follow_up_required": False, "customer_id": "cus_001",
+    assert r == {"outcome": "REVIEW_REQUIRED", "follow_up_required": True, "customer_id": "cus_001",
                  "sensitive_data_flagged": False}
 
 

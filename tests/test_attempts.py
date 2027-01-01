@@ -134,5 +134,30 @@ def test_script_replay_and_refusal():
 
     assert run_scenario("cus_001", "retry")["amount_recovered_paise"] == 129900
     assert run_scenario("cus_001", "retry")["amount_recovered_paise"] == 0
+    for mode in ("expired", "schedule"):
+        assert run_scenario("cus_001", mode)["outcome"] == "already_paid"
     assert run_scenario("cus_002", "retry")["outcome"] == "not_retryable"
     assert run_scenario("cus_003", "retry")["outcome"] == "bank_declined"
+
+
+def test_schedule_blocks_immediate_retry(client, internal, new_call, verify):
+    from datetime import datetime, timedelta, timezone
+    cid = new_call()
+    verify(cid)
+    authorize(client, internal, cid)
+    url = f"/internal/calls/{cid}"
+    when = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+    assert client.post(url + "/schedule", headers=internal, json={"scheduled_time": when}).is_success
+    assert client.post(url + "/retry", headers=internal).json()["detail"]["code"] == "SCHEDULE_PENDING"
+    assert db.get_customer("cus_001").retry_count == 0
+
+
+def test_earlier_failure_survives_later_recovery():
+    from agent.text_harness import run
+    from backend.recovery import recovery_machine
+
+    first = run("cus_006", intent="pay_now", action="retry_payment")
+    second = run("cus_006", intent="pay_now", action="retry_payment")
+    assert first["final"]["outcome"] == "FAILED"
+    assert second["final"]["outcome"] == "RECOVERED"
+    assert recovery_machine.finalize(first["call_id"]) == first["final"]

@@ -71,8 +71,10 @@ def retry_for_call(cid):
                 timestamp=row.created_at, message="Existing simulated result. No new attempt.")
         if reason:
             raise Refused(reason)
+        if customer.scheduled_at:
+            raise Refused("SCHEDULE_PENDING")
         history = _history(session, cid)
-        decisions = [e for e in history if e.event_type in ("identity", "INTENT")]
+        decisions = [e for e in history if e.event_type in ("identity", "INTENT", "payment_link", "schedule_retry")]
         if not decisions or json.loads(decisions[-1].payload).get("intent") != "pay_now":
             raise Refused("RETRY_INTENT_REQUIRED")
 

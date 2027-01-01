@@ -98,41 +98,54 @@ class RecoveryStateMachine:
 
     # ---- outcome --------------------------------------------------------------------
     def finalize(self, call_id):
-        call = db.get_call(call_id)
-        if not call:
-            return None
-        events = db.events(call_id)
-        types = [x[0] for x in events]
-        intents = [p.get('intent') for t, p in events if t == 'INTENT']
-        c = db.get_customer(call.customer_id)
-        if c.status == 'recovered':
-            out, follow = 'RECOVERED', False
-        elif 'cancel_subscription' in intents:
-            out, follow = 'CANCEL_REQUESTED', True
-        elif 'decline' in intents:
-            out, follow = 'DECLINED', False
-        elif 'wrong_person' in types:
-            out, follow = 'WRONG_PERSON', True
-        elif 'identity_lockout' in types:
-            out, follow = 'IDENTITY_FAILED', True
-        elif any(i in {'request_human', 'dispute_amount'} for i in intents):
-            out, follow = 'HUMAN_HANDOFF_REQUESTED', True
-        elif 'payment_link' in types:
-            out, follow = 'PAYMENT_LINK_SENT', True
-        elif 'schedule_retry' in types:
-            out, follow = 'SCHEDULED', True
-        elif not call.answered or 'voicemail' in types:
-            out, follow = 'UNREACHABLE', True
-        else:
-            out, follow = 'FAILED', True
-        if out in _OUTCOME_STATUS:
-            status, state = _OUTCOME_STATUS[out]
-            db.update_customer(call.customer_id, status=status, current_state=state)
-        elif out in _BACK_TO_QUEUE and c.status == 'in_progress':
-            db.update_customer(call.customer_id, status='payment_failed', current_state='PAYMENT_FAILED')
-        db.update_call(call_id, outcome=out, follow_up_required=follow, finalized_at=call.finalized_at or now())
-        return {'outcome': out, 'follow_up_required': follow, 'customer_id': call.customer_id,
-                'sensitive_data_flagged': 'SENSITIVE_DATA_FLAG' in types}
+        from sqlalchemy import text
+        from .database import Session, CallRow, CustomerRow
+        from .attempts import _consistent, _history, _payments
+        import json
+
+        with Session.begin() as session:
+            session.execute(text("BEGIN IMMEDIATE"))
+            call = session.get(CallRow, call_id)
+            if not call:
+                return None
+            events = _history(session, call_id)
+            types = [event.event_type for event in events]
+            intents = [json.loads(e.payload).get('intent') for e in events if e.event_type == 'INTENT']
+            c = session.get(CustomerRow, call.customer_id)
+            rows = _payments(session, call.customer_id)
+            if call.finalized_at:
+                return {'outcome': call.outcome, 'follow_up_required': call.follow_up_required,
+                        'customer_id': call.customer_id, 'sensitive_data_flagged': 'SENSITIVE_DATA_FLAG' in types}
+            if not _consistent(session, c, rows):
+                out, follow = 'REVIEW_REQUIRED', True
+            elif any(row.id == call_id and row.status == 'SUCCESS' for row in rows):
+                out, follow = 'RECOVERED', False
+            elif 'cancel_subscription' in intents:
+                out, follow = 'CANCEL_REQUESTED', True
+            elif 'decline' in intents:
+                out, follow = 'DECLINED', False
+            elif 'wrong_person' in types:
+                out, follow = 'WRONG_PERSON', True
+            elif 'identity_lockout' in types:
+                out, follow = 'IDENTITY_FAILED', True
+            elif any(i in {'request_human', 'dispute_amount'} for i in intents):
+                out, follow = 'HUMAN_HANDOFF_REQUESTED', True
+            elif 'payment_link' in types:
+                out, follow = 'PAYMENT_LINK_SENT', True
+            elif 'schedule_retry' in types:
+                out, follow = 'SCHEDULED', True
+            elif not call.answered or 'voicemail' in types:
+                out, follow = 'UNREACHABLE', True
+            else:
+                out, follow = 'FAILED', True
+            if c.status != 'recovered':
+                if out in _OUTCOME_STATUS:
+                    c.status, c.current_state = _OUTCOME_STATUS[out]
+                elif out in _BACK_TO_QUEUE and c.status == 'in_progress':
+                    c.status, c.current_state = 'payment_failed', 'PAYMENT_FAILED'
+            call.outcome, call.follow_up_required, call.finalized_at = out, follow, now()
+            return {'outcome': out, 'follow_up_required': follow, 'customer_id': call.customer_id,
+                    'sensitive_data_flagged': 'SENSITIVE_DATA_FLAG' in types}
 
 
 recovery_machine = RecoveryStateMachine()

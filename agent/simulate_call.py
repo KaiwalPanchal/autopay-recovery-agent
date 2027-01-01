@@ -118,16 +118,20 @@ def run_scenario(customer_id: str, scenario_type: str) -> Dict[str, Any]:
         recovery_machine.transition(customer.customer_id, RecoveryStateEnum.CUSTOMER_VERIFIED.value)
         state.intent_detected = "update_payment_method"
 
-        agent_ack = "No problem at all. For your security, I will not take card details over the phone. I'm sending a secure payment link to your registered contact on file."
+        agent_ack = "No problem at all. For your security, I will not take card details over the phone. I'll check whether a simulated link is available."
         print(f"\n🤖 AGENT: \"{agent_ack}\"")
         state.add_transcript("Agent", agent_ack)
 
         print(f"\n⚙️  [TOOL INVOKED] generate_payment_link('{customer.customer_id}')")
         link_res = payment_service.generate_payment_link(customer.customer_id).model_dump()
         state.record_action("generate_payment_link", link_res)
+        if link_res["status"] != "LINK_GENERATED":
+            print(link_res["message"])
+            return state.finalize(outcome=link_res["status"].lower(), action="generate_payment_link",
+                                  intent="update_payment_method", notes=link_res["message"]).model_dump()
         print(f"📥 [BACKEND RESPONSE] Link: {link_res.get('payment_link')}")
 
-        agent_closing = "The link has been sent. You can update your payment method whenever convenient today. Have a great day!"
+        agent_closing = "The simulator generated a link. No message was sent."
         print(f"\n🤖 AGENT: \"{agent_closing}\"")
         state.add_transcript("Agent", agent_closing)
 
@@ -135,7 +139,7 @@ def run_scenario(customer_id: str, scenario_type: str) -> Dict[str, Any]:
             outcome="payment_link_sent",
             action="generate_payment_link",
             intent="update_payment_method",
-            notes=f"Sent self-serve payment link: {link_res.get('payment_link')}",
+            notes=f"Generated simulated link: {link_res.get('payment_link')}",
             amount_recovered=0.0,
         )
 
@@ -149,13 +153,17 @@ def run_scenario(customer_id: str, scenario_type: str) -> Dict[str, Any]:
         recovery_machine.transition(customer.customer_id, RecoveryStateEnum.PAY_LATER.value)
         state.intent_detected = "pay_later"
 
-        agent_ack = "Understood. I will schedule a callback for this Friday at 3:00 PM."
+        agent_ack = "I'll check whether a simulated callback can be recorded."
         print(f"\n🤖 AGENT: \"{agent_ack}\"")
         state.add_transcript("Agent", agent_ack)
 
         print(f"\n⚙️  [TOOL INVOKED] schedule_retry('{customer.customer_id}', scheduled_time='2026-10-09T15:00:00Z')")
         sched_res = payment_service.schedule_retry(customer.customer_id, "2026-10-09T15:00:00Z", "Friday 3 PM meeting").model_dump()
         state.record_action("schedule_retry", sched_res)
+        if sched_res["status"] != "SCHEDULED":
+            print(sched_res["message"])
+            return state.finalize(outcome=sched_res["status"].lower(), action="schedule_retry",
+                                  intent="pay_later", notes=sched_res["message"]).model_dump()
         print(f"📥 [BACKEND RESPONSE] Status: {sched_res.get('status')}")
 
         agent_closing = "All set. I've noted that on your account. Have a productive meeting!"

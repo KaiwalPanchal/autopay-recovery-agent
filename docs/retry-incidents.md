@@ -2,7 +2,7 @@
 
 This is an offline SQLite simulation. An operator checks `GET /api/calls/{call_id}/attempt` with the operator bearer token. Look for the state, customer-wide count, amount in paise, transaction reference and ordered event types. Do not infer settlement from the assistant's words. If the read fails or disagrees with other evidence, pause and escalate.
 
-Use one verified call per simulated attempt. After explicit agreement record pay_now with the internal intent tool, then POST retry. A later change of mind invalidates that instruction. A model reporting intent is not independent evidence of consent. No real charge is authorized. Wrong person, cancellation, decline and handoff lock the call. A failed attempt needs a new verified call and new agreement before another try, with a ceiling of two per fictional customer. An already settled customer stays settled across calls.
+Use one verified call per simulated attempt. After explicit agreement record pay_now with the internal intent tool, then POST retry. A later change of mind invalidates that instruction. An outstanding schedule blocks immediate retry, including on a fresh call, until support reconciles it. The simulator does not execute schedules. A model reporting intent is not independent evidence of consent. No real charge is authorized. Wrong person, cancellation, decline and handoff lock the call. A failed attempt needs a new verified call and new agreement before another try, with a ceiling of two per fictional customer. An already settled customer stays settled across calls.
 
 | Incident | Customer-facing guidance | Operator check |
 |---|---|---|
