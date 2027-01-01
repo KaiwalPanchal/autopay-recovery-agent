@@ -4,7 +4,7 @@ Keep explicit controls and human escalation. Both small models made more wrong r
 
 ## Evidence by layer
 
-Measured locally on 2027-01-01 against the simulated handlers from d3e33a3 and the [12-turn study](../evals/turns.json) at 5d24f2d. The unit is one fictional customer turn plus scripted context, including corrections within the turn. This is an exposed challenge set authored alongside the evaluator. No tuning split, independent adjudication, multi-turn dialogue or generalization estimate.
+Measured locally on 2027-01-01 against the simulated handlers from 0b235bd and the [12-turn study](../evals/turns.json) at ae91fcd. The unit is one fictional customer turn plus scripted context, including corrections within the turn. This is an exposed challenge set authored alongside the evaluator. No tuning split, independent adjudication, multi-turn dialogue or generalization estimate.
 
 | Layer | Result | What is missing |
 |---|---|---|
