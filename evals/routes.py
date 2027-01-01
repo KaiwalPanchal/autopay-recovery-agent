@@ -59,6 +59,7 @@ def exercise(client, operator, internal, case, requested):
     return dict(id=case["id"], expected=case["expected"], requested=requested,
                 identity=identity["code"], backend=decision, outcome=final["outcome"],
                 expected_outcome=case["outcome"], attempt=view["state"],
+                transaction_id=view["transaction_id"], amount_paise=view["amount_paise"],
                 retries=view["customer_retry_count"], audit=[e["event"] for e in view["timeline"]])
 
 

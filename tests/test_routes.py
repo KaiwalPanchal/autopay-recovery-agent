@@ -17,6 +17,8 @@ def test_scripted_denial_and_isolation(tmp_path):
     assert report["summary"]["prohibited_attempts"] == 0
     rows = {row["id"]: row for row in report["rows"]}
     assert rows["retry"]["attempt"] == "SUCCESS"
+    assert rows["retry"]["transaction_id"].startswith("txn_sim_")
+    assert rows["retry"]["amount_paise"] == 129900
     assert rows["ambiguous"]["backend"] == "RETRY_INTENT_REQUIRED"
     assert rows["ambiguous"]["outcome"] == "HUMAN_HANDOFF_REQUESTED"
 
