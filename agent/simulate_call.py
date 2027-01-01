@@ -5,6 +5,7 @@ without needing a live SIP trunk or active LiveKit server.
 """
 
 import argparse
+from datetime import datetime, timedelta, timezone
 import sys
 import time
 from typing import Dict, Any, List
@@ -40,7 +41,7 @@ def run_scenario(customer_id: str, scenario_type: str) -> Dict[str, Any]:
     formatted_amount = f"{currency_symbol}{amount_inr:,.2f}"
 
     print("\n" + "=" * 70)
-    print(f"📞 OUTBOUND CALL INITIATED -> {customer.name} [Account: {customer.customer_id}]")
+    print(f"📞 OFFLINE SIMULATION -> {customer.name} [Account: {customer.customer_id}]")
     print(f"💼 Plan: {customer.subscription} | Amount: {formatted_amount} | Reason: {customer.failure_reason}")
     print(f"🎭 Scenario: {scenario_type.upper()}")
     print("=" * 70)
@@ -52,8 +53,7 @@ def run_scenario(customer_id: str, scenario_type: str) -> Dict[str, Any]:
     # Opening Verification
     agent_opening = (
         f"Hi, is this {customer.name}? I'm an automated payment assistant calling on behalf "
-        f"of Apex Cloud. I'm calling because a recent payment of {formatted_amount} "
-        f"didn't go through. Is now a good time to help get that sorted?"
+        "of Apex Cloud. Is now a good time to verify your identity?"
     )
     print(f"\n🤖 AGENT: \"{agent_opening}\"")
     state.add_transcript("Agent", agent_opening)
@@ -136,7 +136,7 @@ def run_scenario(customer_id: str, scenario_type: str) -> Dict[str, Any]:
         state.add_transcript("Agent", agent_closing)
 
         outcome = state.finalize(
-            outcome="payment_link_sent",
+            outcome="payment_link_generated",
             action="generate_payment_link",
             intent="update_payment_method",
             notes=f"Generated simulated link: {link_res.get('payment_link')}",
@@ -157,8 +157,11 @@ def run_scenario(customer_id: str, scenario_type: str) -> Dict[str, Any]:
         print(f"\n🤖 AGENT: \"{agent_ack}\"")
         state.add_transcript("Agent", agent_ack)
 
-        print(f"\n⚙️  [TOOL INVOKED] schedule_retry('{customer.customer_id}', scheduled_time='2026-10-09T15:00:00Z')")
-        sched_res = payment_service.schedule_retry(customer.customer_id, "2026-10-09T15:00:00Z", "Friday 3 PM meeting").model_dump()
+        today = datetime.now(timezone.utc)
+        friday = today + timedelta(days=(4 - today.weekday()) % 7 or 7)
+        when = friday.replace(hour=15, minute=0, second=0, microsecond=0).isoformat()
+        print(f"\n⚙️  [TOOL INVOKED] schedule_retry('{customer.customer_id}', scheduled_time='{when}')")
+        sched_res = payment_service.schedule_retry(customer.customer_id, when, "Friday 3 PM meeting").model_dump()
         state.record_action("schedule_retry", sched_res)
         if sched_res["status"] != "SCHEDULED":
             print(sched_res["message"])

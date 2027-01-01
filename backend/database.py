@@ -37,7 +37,7 @@ class Database:
    s.execute(text('BEGIN IMMEDIATE'))
    r=s.get(CustomerRow,cid)
    if not r:return None
-   if r.status=='recovered' and 'status' in v:return self._customer(r)
+   if (r.status=='recovered' or (r.scheduled_at and v.get('status')!='scheduled')) and 'status' in v:return self._customer(r)
    for k,x in v.items():
     if x is not None and hasattr(r,k):setattr(r,k,x)
    s.flush();return self._customer(r)

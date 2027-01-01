@@ -42,6 +42,8 @@ def test_overlap_one_settlement_across_calls(client, internal, operator, new_cal
     assert sum(e["event"] == "retry_payment" for v in views for e in v["timeline"]) == 1
     with Session() as session:
         assert len(session.scalars(select(PaymentRow)).all()) == 1
+    other = next(v["call_id"] for v in views if v["state"] == "SETTLED_ELSEWHERE")
+    assert client.post(f"/internal/calls/{other}/finalize", headers=internal).json()["data"]["outcome"] == "SETTLED_ELSEWHERE"
     new_call()
     assert db.get_customer("cus_001").status == "recovered"
     assert db.get_customer("cus_001").retry_count == 1
@@ -161,3 +163,57 @@ def test_earlier_failure_survives_later_recovery():
     assert first["final"]["outcome"] == "FAILED"
     assert second["final"]["outcome"] == "RECOVERED"
     assert recovery_machine.finalize(first["call_id"]) == first["final"]
+
+
+def test_overlapping_approvals_do_not_cover_next_attempt(client, internal, new_call, verify):
+    calls = [new_call("cus_006") for _ in range(2)]
+    for cid in calls:
+        verify(cid, "cus_006")
+        authorize(client, internal, cid)
+    barrier = Barrier(8)
+
+    def send(i):
+        barrier.wait(timeout=15)
+        return client.post(f"/internal/calls/{calls[i % 2]}/retry", headers=internal).json()
+
+    with ThreadPoolExecutor(8) as pool:
+        results = list(pool.map(send, range(8)))
+    assert sum(r.get("data", {}).get("status") == "FAILED" for r in results) == 4
+    assert sum(r.get("detail", {}).get("code") == "RETRY_INTENT_REQUIRED" for r in results) == 4
+    assert db.get_customer("cus_006").retry_count == 1
+
+
+def test_cancel_elsewhere_and_post_commit_dispute(client, internal, operator, new_call, verify):
+    first, second = new_call(), new_call()
+    for cid in (first, second):
+        verify(cid)
+    authorize(client, internal, first)
+    assert client.post(f"/internal/calls/{second}/intent", headers=internal,
+                       json={"intent": "cancel_subscription"}).is_success
+    assert client.post(f"/internal/calls/{first}/retry", headers=internal).json()["detail"]["code"] == "REVIEW_REQUIRED"
+    assert db.get_customer("cus_001").retry_count == 0
+
+    cid = new_call("cus_006")
+    verify(cid, "cus_006")
+    authorize(client, internal, cid)
+    assert client.post(f"/internal/calls/{cid}/retry", headers=internal).json()["data"]["status"] == "FAILED"
+    cid = new_call("cus_006")
+    verify(cid, "cus_006")
+    authorize(client, internal, cid)
+    url = f"/internal/calls/{cid}"
+    assert client.post(url + "/retry", headers=internal).json()["data"]["status"] == "SUCCESS"
+    assert client.post(url + "/intent", headers=internal, json={"intent": "dispute_amount"}).is_success
+    result = client.post(url + "/finalize", headers=internal).json()["data"]
+    assert result["outcome"] == "RECOVERED" and result["follow_up_required"]
+    assert snapshot(client, operator, cid)["timeline"][-1]["intent"] == "dispute_amount"
+
+
+def test_cli_future_schedule_survives_second_call(new_call, client, internal):
+    from datetime import datetime, timezone
+    from agent.simulate_call import run_scenario
+
+    assert run_scenario("cus_001", "later")["outcome"] == "scheduled"
+    assert datetime.fromisoformat(db.get_customer("cus_001").scheduled_at) > datetime.now(timezone.utc)
+    client.post(f"/internal/calls/{new_call()}/finalize", headers=internal)
+    assert db.get_stats().scheduled_count == 1
+    assert run_scenario("cus_002", "expired")["outcome"] == "payment_link_generated"

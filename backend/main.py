@@ -139,7 +139,8 @@ def intent(cid: str, body: IntentRequest):
         raise HTTPException(403, detail=envelope('CALL_FINALIZED'))
     if body.intent == 'pay_now' and not c.identity_verified:
         raise HTTPException(403, detail=envelope('IDENTITY_NOT_VERIFIED'))
-    recovery_machine.record_intent(cid, body.intent)
+    if not recovery_machine.record_intent(cid, body.intent):
+        raise HTTPException(403, detail=envelope('CALL_FINALIZED'))
     return envelope('OK', {'recorded': body.intent})
 
 

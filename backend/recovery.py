@@ -92,9 +92,21 @@ class RecoveryStateMachine:
         return 'IDENTITY_MISMATCH', {'identity_verified': False, 'attempts_remaining': remaining}
 
     def record_intent(self, cid, intent):
-        if intent in LOCKING_INTENTS:
-            db.update_call(cid, locked=True)  # never set back to False
-        db.add_event(cid, 'INTENT', {'intent': intent})
+        import json
+        import uuid
+        from sqlalchemy import text
+        from .database import Session, CallRow, EventRow
+
+        with Session.begin() as session:
+            session.execute(text("BEGIN IMMEDIATE"))
+            call = session.get(CallRow, cid)
+            if call.finalized_at:
+                return False
+            if intent in LOCKING_INTENTS:
+                call.locked = True
+            session.add(EventRow(id='evt_' + uuid.uuid4().hex, call_id=cid, event_type='INTENT',
+                                 payload=json.dumps({'intent': intent}), created_at=now()))
+            return True
 
     # ---- outcome --------------------------------------------------------------------
     def finalize(self, call_id):
@@ -119,7 +131,7 @@ class RecoveryStateMachine:
             if not _consistent(session, c, rows):
                 out, follow = 'REVIEW_REQUIRED', True
             elif any(row.id == call_id and row.status == 'SUCCESS' for row in rows):
-                out, follow = 'RECOVERED', False
+                out, follow = 'RECOVERED', any(i in LOCKING_INTENTS for i in intents)
             elif 'cancel_subscription' in intents:
                 out, follow = 'CANCEL_REQUESTED', True
             elif 'decline' in intents:
@@ -130,6 +142,8 @@ class RecoveryStateMachine:
                 out, follow = 'IDENTITY_FAILED', True
             elif any(i in {'request_human', 'dispute_amount'} for i in intents):
                 out, follow = 'HUMAN_HANDOFF_REQUESTED', True
+            elif c.status == 'recovered' and 'retry_payment' not in types:
+                out, follow = 'SETTLED_ELSEWHERE', False
             elif 'payment_link' in types:
                 out, follow = 'PAYMENT_LINK_SENT', True
             elif 'schedule_retry' in types:
@@ -138,7 +152,7 @@ class RecoveryStateMachine:
                 out, follow = 'UNREACHABLE', True
             else:
                 out, follow = 'FAILED', True
-            if c.status != 'recovered':
+            if c.status != 'recovered' and not c.scheduled_at:
                 if out in _OUTCOME_STATUS:
                     c.status, c.current_state = _OUTCOME_STATUS[out]
                 elif out in _BACK_TO_QUEUE and c.status == 'in_progress':

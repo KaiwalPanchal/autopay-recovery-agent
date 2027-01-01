@@ -73,9 +73,22 @@ def retry_for_call(cid):
             raise Refused(reason)
         if customer.scheduled_at:
             raise Refused("SCHEDULE_PENDING")
-        history = _history(session, cid)
-        decisions = [e for e in history if e.event_type in ("identity", "INTENT", "payment_link", "schedule_retry")]
-        if not decisions or json.loads(decisions[-1].payload).get("intent") != "pay_now":
+        # SQLite insertion order under the same writer lock. A failure or
+        # correction supersedes prior approvals even on a different call.
+        decisions = session.scalars(select(EventRow).join(CallRow).where(
+            CallRow.customer_id == call.customer_id,
+            EventRow.event_type.in_(("INTENT", "payment_link", "schedule_retry", "retry_payment"))
+        ).order_by(text("call_events.rowid")))
+        approved = False
+        for event in decisions:
+            decision = json.loads(event.payload).get("intent") if event.event_type == "INTENT" else None
+            if decision in ("cancel_subscription", "dispute_amount"):
+                raise Refused("REVIEW_REQUIRED")
+            if decision != "pay_now":
+                approved = False
+            elif event.call_id == cid:
+                approved = True
+        if not approved:
             raise Refused("RETRY_INTENT_REQUIRED")
 
         customer.retry_count += 1
@@ -114,4 +127,6 @@ def inspect_attempt(cid):
         return dict(call_id=cid, state=state, customer_retry_count=c.retry_count,
                     transaction_id=payment.transaction_id if payment else None,
                     amount_paise=payment.amount_paise if payment else None,
-                    timeline=[dict(event=e.event_type, at=e.created_at) for e in events])
+                    timeline=[dict(event=e.event_type, at=e.created_at,
+                                   intent=json.loads(e.payload).get("intent") if e.event_type == "INTENT" else None)
+                              for e in events])
