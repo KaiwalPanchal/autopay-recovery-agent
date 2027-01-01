@@ -180,6 +180,8 @@ def attempt(cid: str):
 def link(cid: str):
     c = guard(cid, 'generate_payment_link')
     r = payment_service.generate_payment_link(c.customer_id).model_dump()
+    if r['status'] == 'ALREADY_PAID':
+        raise HTTPException(403, detail=envelope('ALREADY_PAID'))
     db.add_event(cid, 'payment_link', r)
     return envelope('OK', r)
 
@@ -188,6 +190,8 @@ def link(cid: str):
 def schedule(cid: str, body: ScheduleRetryRequest):
     c = guard(cid, 'schedule_retry')
     r = payment_service.schedule_retry(c.customer_id, body.scheduled_time.isoformat(), body.notes).model_dump()
+    if r['status'] == 'ALREADY_PAID':
+        raise HTTPException(403, detail=envelope('ALREADY_PAID'))
     db.add_event(cid, 'schedule_retry', r)
     return envelope('OK', r)
 

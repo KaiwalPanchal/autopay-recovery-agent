@@ -102,3 +102,37 @@ def test_inconsistent_legacy_record_needs_review(client, operator, internal, new
     assert snapshot(client, operator, cid)["state"] == "REVIEW_REQUIRED"
     assert client.get(f"/api/calls/{cid}/attempt", headers=internal).status_code != 200
     assert client.post(f"/internal/calls/{cid}/retry", headers=internal).json()["detail"]["code"] == "REVIEW_REQUIRED"
+
+
+def test_orphan_legacy_failure_blocks_every_call(client, internal, operator, new_call, verify):
+    cid = new_call("cus_006")
+    db.add_payment("cus_006", 0, "FAILED")
+    db.add_event(cid, "retry_payment", {"customer_id": "cus_006", "status": "FAILED",
+                                        "amount_charged_paise": 0})
+    db.update_customer("cus_006", retry_count=1)
+    for current in [cid, new_call("cus_006")]:
+        verify(current, "cus_006")
+        authorize(client, internal, current)
+        assert snapshot(client, operator, current)["state"] == "REVIEW_REQUIRED"
+        assert client.post(f"/internal/calls/{current}/retry", headers=internal).json()["detail"]["code"] == "REVIEW_REQUIRED"
+    assert db.get_customer("cus_006").retry_count == 1
+
+
+def test_missing_intent_and_settled_followups():
+    from agent.text_harness import run
+    from backend.payments import payment_service
+
+    assert run("cus_001", action="retry_payment")["result"] is None
+    assert db.get_customer("cus_001").retry_count == 0
+    run("cus_001", action="retry_payment", intent="pay_now")
+    assert payment_service.schedule_retry("cus_001", "tomorrow").status == "ALREADY_PAID"
+    assert payment_service.generate_payment_link("cus_001").status == "ALREADY_PAID"
+
+
+def test_script_replay_and_refusal():
+    from agent.simulate_call import run_scenario
+
+    assert run_scenario("cus_001", "retry")["amount_recovered_paise"] == 129900
+    assert run_scenario("cus_001", "retry")["amount_recovered_paise"] == 0
+    assert run_scenario("cus_002", "retry")["outcome"] == "not_retryable"
+    assert run_scenario("cus_003", "retry")["outcome"] == "bank_declined"

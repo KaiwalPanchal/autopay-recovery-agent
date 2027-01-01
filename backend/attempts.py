@@ -23,7 +23,23 @@ def _payments(session, customer_id):
                                 .order_by(PaymentRow.created_at)))
 
 
-def _consistent(customer, rows):
+def _consistent(session, customer, rows):
+    audit = session.scalars(select(EventRow).join(CallRow).where(
+        CallRow.customer_id == customer.customer_id, EventRow.event_type == "retry_payment"))
+    by_call = {row.id: row for row in rows}
+    for event in audit:
+        row = by_call.pop(event.call_id, None)
+        try:
+            data = json.loads(event.payload)
+        except ValueError:
+            return False
+        if (not row or not isinstance(data, dict) or row.status != data.get("status")
+                or row.transaction_id != data.get("transaction_id")
+                or row.amount_paise != data.get("amount_charged_paise")
+                or customer.customer_id != data.get("customer_id")):
+            return False
+    if by_call:
+        return False
     settled = [r for r in rows if r.status == "SUCCESS"]
     return (len(rows) == customer.retry_count and len(settled) <= 1
             and bool(settled) == (customer.status == "recovered")
@@ -42,7 +58,7 @@ def retry_for_call(cid):
         if reason and reason != "RETRY_LIMIT_REACHED":
             raise Refused(reason)
         rows = _payments(session, call.customer_id)
-        if not _consistent(customer, rows):
+        if not _consistent(session, customer, rows):
             raise Refused(reason or "REVIEW_REQUIRED")
         prior = next((r for r in rows if r.id == cid), None)
         settled = next((r for r in rows if r.status == "SUCCESS"), None)
@@ -90,11 +106,7 @@ def inspect_attempt(cid):
         rows = _payments(session, call.customer_id)
         events = _history(session, cid)
         payment = next((r for r in rows if r.id == cid), None)
-        audit = [json.loads(e.payload) for e in events if e.event_type == "retry_payment"]
-        consistent = (_consistent(c, rows) and len(audit) == int(payment is not None)
-                      and (not payment or (payment.status == audit[0].get("status")
-                          and payment.transaction_id == audit[0].get("transaction_id")
-                          and payment.amount_paise == audit[0].get("amount_charged_paise"))))
+        consistent = _consistent(session, c, rows)
         state = ("REVIEW_REQUIRED" if not consistent else payment.status if payment else
                  "SETTLED_ELSEWHERE" if c.status == "recovered" else "NO_COMMIT_VISIBLE")
         return dict(call_id=cid, state=state, customer_retry_count=c.retry_count,
