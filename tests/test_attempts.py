@@ -217,3 +217,42 @@ def test_cli_future_schedule_survives_second_call(new_call, client, internal):
     client.post(f"/internal/calls/{new_call()}/finalize", headers=internal)
     assert db.get_stats().scheduled_count == 1
     assert run_scenario("cus_002", "expired")["outcome"] == "payment_link_generated"
+
+
+@pytest.mark.parametrize("scenario", ["cancel", "decline", "later", "expired"])
+def test_script_supersedes_http_approval(scenario, client, internal, new_call, verify):
+    from agent.simulate_call import run_scenario
+
+    cid = new_call()
+    verify(cid)
+    authorize(client, internal, cid)
+    scripted = run_scenario("cus_001", scenario)
+    assert db.get_call(scripted["call_id"]).finalized_at
+    assert client.post(f"/internal/calls/{cid}/retry", headers=internal).status_code == 403
+    assert db.get_customer("cus_001").retry_count == 0
+
+
+def test_link_refused_during_schedule(client, internal, new_call, verify):
+    from agent.text_harness import run
+
+    run("cus_001", action="schedule_retry")
+    cid = new_call()
+    verify(cid)
+    response = client.post(f"/internal/calls/{cid}/payment-link", headers=internal)
+    assert response.json()["detail"]["code"] == "SCHEDULE_PENDING"
+    refused = run("cus_001", action="payment_link")
+    assert refused["result"]["status"] == "SCHEDULE_PENDING"
+    assert refused["final"]["outcome"] != "PAYMENT_LINK_SENT"
+    assert not db.get_customer("cus_001").recovery_link
+
+
+def test_dispute_requires_followup_after_decline(client, internal, new_call, verify):
+    from agent.text_harness import run
+
+    run("cus_001", intent="pay_now", action="retry_payment")
+    cid = new_call()
+    verify(cid)
+    for intent in ("decline", "dispute_amount"):
+        assert client.post(f"/internal/calls/{cid}/intent", headers=internal, json={"intent": intent}).is_success
+    final = client.post(f"/internal/calls/{cid}/finalize", headers=internal).json()["data"]
+    assert final["outcome"] == "HUMAN_HANDOFF_REQUESTED" and final["follow_up_required"]

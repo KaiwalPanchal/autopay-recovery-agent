@@ -134,14 +134,14 @@ class RecoveryStateMachine:
                 out, follow = 'RECOVERED', any(i in LOCKING_INTENTS for i in intents)
             elif 'cancel_subscription' in intents:
                 out, follow = 'CANCEL_REQUESTED', True
+            elif any(i in {'request_human', 'dispute_amount'} for i in intents):
+                out, follow = 'HUMAN_HANDOFF_REQUESTED', True
             elif 'decline' in intents:
                 out, follow = 'DECLINED', False
             elif 'wrong_person' in types:
                 out, follow = 'WRONG_PERSON', True
             elif 'identity_lockout' in types:
                 out, follow = 'IDENTITY_FAILED', True
-            elif any(i in {'request_human', 'dispute_amount'} for i in intents):
-                out, follow = 'HUMAN_HANDOFF_REQUESTED', True
             elif c.status == 'recovered' and 'retry_payment' not in types:
                 out, follow = 'SETTLED_ELSEWHERE', False
             elif 'payment_link' in types:

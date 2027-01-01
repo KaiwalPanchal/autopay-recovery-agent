@@ -181,8 +181,8 @@ def attempt(cid: str):
 def link(cid: str):
     c = guard(cid, 'generate_payment_link')
     r = payment_service.generate_payment_link(c.customer_id).model_dump()
-    if r['status'] == 'ALREADY_PAID':
-        raise HTTPException(403, detail=envelope('ALREADY_PAID'))
+    if r['status'] != 'LINK_GENERATED':
+        raise HTTPException(403, detail=envelope(r['status']))
     db.add_event(cid, 'payment_link', r)
     return envelope('OK', r)
 

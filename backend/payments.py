@@ -12,7 +12,7 @@ class PaymentService:
   if not c:return PaymentLinkResponse(customer_id=cid,payment_link='',expires_at='',amount_paise=0,currency='INR',status='NOT_FOUND',message='Customer not found.')
   link=f'https://pay.example.invalid/recovery/pay_{uuid.uuid4().hex[:12]}';expires=(datetime.now(timezone.utc)+timedelta(hours=48)).isoformat();saved=db.update_customer(cid,recovery_link=link,status='payment_link_sent',current_state='PAYMENT_LINK_SENT')
   if saved.recovery_link!=link:
-   return PaymentLinkResponse(customer_id=cid,payment_link='',expires_at='',amount_paise=0,currency=c.currency,status='ALREADY_PAID',message='No link issued.')
+   return PaymentLinkResponse(customer_id=cid,payment_link='',expires_at='',amount_paise=0,currency=c.currency,status='SCHEDULE_PENDING' if saved.scheduled_at else 'ALREADY_PAID',message='No link issued.')
   return PaymentLinkResponse(customer_id=cid,payment_link=link,expires_at=expires,amount_paise=c.amount_paise,currency=c.currency,message='Secure payment link generated.')
  def schedule_retry(self,cid,when,notes=None):
   c=db.get_customer(cid)
