@@ -2,7 +2,9 @@
 
 Auth and CORS are configured in backend/security.py (fail closed, no default tokens).
 """
-import os, time
+import os
+from sqlalchemy.exc import OperationalError
+from .attempts import retry_for_call, Refused, inspect_attempt
 from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from .database import db
@@ -135,7 +137,10 @@ def intent(cid: str, body: IntentRequest):
     c = call(cid)
     if c.finalized_at:
         raise HTTPException(403, detail=envelope('CALL_FINALIZED'))
-    recovery_machine.record_intent(cid, body.intent)
+    if body.intent == 'pay_now' and not c.identity_verified:
+        raise HTTPException(403, detail=envelope('IDENTITY_NOT_VERIFIED'))
+    if not recovery_machine.record_intent(cid, body.intent):
+        raise HTTPException(403, detail=envelope('CALL_FINALIZED'))
     return envelope('OK', {'recorded': body.intent})
 
 
@@ -155,17 +160,29 @@ def payment(cid: str):
 
 @internal_api.post('/{cid}/retry')
 def retry(cid: str):
-    c = guard(cid, 'retry_payment')
-    start = time.monotonic()
-    r = payment_service.retry_payment(c.customer_id).model_dump()
-    db.add_event(cid, 'retry_payment', r, int((time.monotonic() - start) * 1000))
-    return envelope('OK', r)
+    try:
+        return envelope('OK', retry_for_call(cid).model_dump())
+    except Refused as exc:
+        raise HTTPException(404 if str(exc) == 'CALL_NOT_FOUND' else 403,
+                            detail=envelope(str(exc))) from exc
+    except OperationalError as exc:
+        raise HTTPException(503, detail=envelope('OUTCOME_UNKNOWN')) from exc
+
+
+@operator_api.get('/calls/{cid}/attempt')
+def attempt(cid: str):
+    result = inspect_attempt(cid)
+    if result is None:
+        raise HTTPException(404, 'Call not found')
+    return result
 
 
 @internal_api.post('/{cid}/payment-link')
 def link(cid: str):
     c = guard(cid, 'generate_payment_link')
     r = payment_service.generate_payment_link(c.customer_id).model_dump()
+    if r['status'] != 'LINK_GENERATED':
+        raise HTTPException(403, detail=envelope(r['status']))
     db.add_event(cid, 'payment_link', r)
     return envelope('OK', r)
 
@@ -174,6 +191,8 @@ def link(cid: str):
 def schedule(cid: str, body: ScheduleRetryRequest):
     c = guard(cid, 'schedule_retry')
     r = payment_service.schedule_retry(c.customer_id, body.scheduled_time.isoformat(), body.notes).model_dump()
+    if r['status'] == 'ALREADY_PAID':
+        raise HTTPException(403, detail=envelope('ALREADY_PAID'))
     db.add_event(cid, 'schedule_retry', r)
     return envelope('OK', r)
 

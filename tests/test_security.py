@@ -90,8 +90,10 @@ def test_intent_is_enum_validated(client, internal, new_call, bad):
 
 
 @pytest.mark.parametrize("good", ["pay_now", "pay_later", "cancel_subscription", "decline", "request_human", "dispute_amount"])
-def test_valid_intents_accepted(client, internal, new_call, good):
-    assert client.post(f"/internal/calls/{new_call()}/intent", headers=internal, json={"intent": good}).status_code == 200
+def test_valid_intents_accepted(client, internal, new_call, good, verify):
+    cid = new_call()
+    verify(cid)
+    assert client.post(f"/internal/calls/{cid}/intent", headers=internal, json={"intent": good}).status_code == 200
 
 
 @pytest.mark.parametrize("bad", ["verified", "VERIFIED", "ok", "", "wrong_person'; --", 1])

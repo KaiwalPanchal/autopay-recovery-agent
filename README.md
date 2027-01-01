@@ -43,8 +43,8 @@ Implemented, each with tests (details in [`docs/threat-model.md`](docs/threat-mo
 - CORS allow-list (`CORS_ALLOWED_ORIGINS`), no wildcard, no credentials.
 - Strict request schemas: `intent` and identity `result` are enums, `scheduled_time` must be a future ISO datetime within 90 days, field lengths capped, unknown fields rejected.
 - Backend-verified identity: the customer's answer (last 4 digits of the card on file) is compared with seed data; 3 attempts, then the call locks. A free-form "verified" string is rejected.
-- One-way locks: wrong person, cancel, decline and identity lock-out cannot be undone within a call.
-- Idempotent retry, retry cap of 2 per customer, retry blocked for expired-card or missing-payment-method customers.
+- One-way locks: wrong person, cancel, decline, handoff, dispute and identity lock-out cannot be undone within a call.
+- [One simulated retry per verified call](docs/retry-incidents.md) after recording pay_now, retry cap of 2 per customer, retry blocked for expired-card or missing-payment-method customers.
 - Sensitive-data scan on transcript text sent to the backend (regex, detection only, raw text never stored, flagged on `finalize`).
 - Tests and offline evals run on a throwaway SQLite file and never touch `data/app.db`.
 

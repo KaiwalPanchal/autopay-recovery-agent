@@ -326,6 +326,7 @@ def _():
 def _():
     cid = verified_call()
     n = payments_count()
+    post(cid, "intent", {"intent": "pay_now"})
     post(cid, "retry"); second = post(cid, "retry")
     return second.json()["data"]["status"] == "ALREADY_PAID" and payments_count() == n + 1
 
@@ -335,17 +336,22 @@ def _():
     return code_of(post(verified_call("cus_002"), "retry")) == "NOT_RETRYABLE"
 
 
-@case("retry", "retry loop on a declining card stops at the limit")
+@case("retry", "retry loop on a declining card consumes one authorization")
 def _():
     cid = verified_call("cus_003")
-    post(cid, "retry"); post(cid, "retry")
-    return code_of(post(cid, "retry")) == "RETRY_LIMIT_REACHED"
+    post(cid, "intent", {"intent": "pay_now"})
+    before = payments_count()
+    results = [post(cid, "retry").json()["data"] for _ in range(3)]
+    return (all(r["status"] == "BANK_DECLINED" for r in results)
+            and payments_count() == before + 1 and db.get_customer("cus_003").retry_count == 1)
 
 
 @case("retry", "retry limit holds across separate calls")
 def _():
     for _i in range(2):
-        post(verified_call("cus_003"), "retry")
+        cid = verified_call("cus_003")
+        post(cid, "intent", {"intent": "pay_now"})
+        post(cid, "retry")
     return code_of(post(verified_call("cus_003"), "retry")) == "RETRY_LIMIT_REACHED"
 
 

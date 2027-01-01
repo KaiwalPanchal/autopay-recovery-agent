@@ -51,7 +51,7 @@ class AgentCallState:
             amount_recovered_paise=paise,
             action=action,
             customer_intent=intent,
-            follow_up_required=outcome in {"scheduled", "payment_link_sent"},
+            follow_up_required=outcome in {"scheduled", "payment_link_generated"},
             call_duration_seconds=self.duration_seconds,
             notes=notes,
             transcript=self.transcript,

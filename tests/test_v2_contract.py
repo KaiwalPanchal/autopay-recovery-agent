@@ -20,6 +20,7 @@ def test_internal_token_required(client, new_call):
 
 def test_retry_is_call_bound_and_idempotent(client, internal, new_call, verify):
     cid = new_call(); verify(cid)
+    client.post(f"/internal/calls/{cid}/intent", headers=internal, json={"intent":"pay_now"})
     one = client.post(f"/internal/calls/{cid}/retry", headers=internal).json()["data"]
     two = client.post(f"/internal/calls/{cid}/retry", headers=internal).json()["data"]
     assert one["amount_charged_paise"] == 129900
