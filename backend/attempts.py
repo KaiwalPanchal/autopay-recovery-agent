@@ -1,0 +1,103 @@
+"""One simulated retry per verified call. No external I/O inside the write lock."""
+import json
+import uuid
+
+from sqlalchemy import select, text
+
+from .database import CallRow, CustomerRow, EventRow, PaymentRow, Session
+from .models import RetryPaymentResponse
+from .recovery import recovery_machine
+
+
+class Refused(Exception):
+    pass
+
+
+def _history(session, cid):
+    return list(session.scalars(select(EventRow).where(EventRow.call_id == cid)
+                                .order_by(EventRow.created_at, text("rowid"))))
+
+
+def _payments(session, customer_id):
+    return list(session.scalars(select(PaymentRow).where(PaymentRow.customer_id == customer_id)
+                                .order_by(PaymentRow.created_at)))
+
+
+def _consistent(customer, rows):
+    settled = [r for r in rows if r.status == "SUCCESS"]
+    return (len(rows) == customer.retry_count and len(settled) <= 1
+            and bool(settled) == (customer.status == "recovered")
+            and all(r.transaction_id and r.amount_paise == customer.amount_paise for r in settled))
+
+
+def retry_for_call(cid):
+    with Session.begin() as session:
+        # SQLite has no row-level FOR UPDATE. Serialize before reading permissions.
+        session.execute(text("BEGIN IMMEDIATE"))
+        call = session.get(CallRow, cid)
+        if not call:
+            raise Refused("CALL_NOT_FOUND")
+        customer = session.get(CustomerRow, call.customer_id)
+        reason = recovery_machine.guard(call, "retry_payment", customer)
+        if reason and reason != "RETRY_LIMIT_REACHED":
+            raise Refused(reason)
+        rows = _payments(session, call.customer_id)
+        if not _consistent(customer, rows):
+            raise Refused(reason or "REVIEW_REQUIRED")
+        prior = next((r for r in rows if r.id == cid), None)
+        settled = next((r for r in rows if r.status == "SUCCESS"), None)
+        if prior or settled:
+            row = prior or settled
+            return RetryPaymentResponse(
+                customer_id=call.customer_id, currency=customer.currency,
+                status="ALREADY_PAID" if row.status == "SUCCESS" else row.status,
+                amount_charged_paise=0, transaction_id=row.transaction_id,
+                timestamp=row.created_at, message="Existing simulated result. No new attempt.")
+        if reason:
+            raise Refused(reason)
+        history = _history(session, cid)
+        decisions = [e for e in history if e.event_type in ("identity", "INTENT")]
+        if not decisions or json.loads(decisions[-1].payload).get("intent") != "pay_now":
+            raise Refused("RETRY_INTENT_REQUIRED")
+
+        customer.retry_count += 1
+        outcome = customer.simulated_outcome
+        success = outcome == "SUCCESS_ON_RETRY" or (
+            outcome == "FAIL_THEN_SUCCEED" and customer.retry_count >= 2)
+        if success:
+            customer.status, customer.current_state = "recovered", "RECOVERED"
+        result = RetryPaymentResponse(
+            customer_id=customer.customer_id, currency=customer.currency,
+            status="SUCCESS" if success else "BANK_DECLINED" if outcome == "BANK_DECLINED" else "FAILED",
+            amount_charged_paise=customer.amount_paise if success else 0,
+            transaction_id="txn_sim_" + uuid.uuid4().hex if success else None,
+            message="Simulated payment settled." if success else "Attempt failed. Do not repeat automatically.")
+        session.add(PaymentRow(id=cid, customer_id=call.customer_id, status=result.status,
+                               amount_paise=result.amount_charged_paise,
+                               transaction_id=result.transaction_id, created_at=result.timestamp))
+        session.add(EventRow(id="evt_" + uuid.uuid4().hex, call_id=cid, event_type="retry_payment",
+                             payload=result.model_dump_json(), created_at=result.timestamp))
+        return result
+
+
+def inspect_attempt(cid):
+    with Session.begin() as session:
+        session.execute(text("BEGIN"))
+        call = session.get(CallRow, cid)
+        if not call:
+            return None
+        c = session.get(CustomerRow, call.customer_id)
+        rows = _payments(session, call.customer_id)
+        events = _history(session, cid)
+        payment = next((r for r in rows if r.id == cid), None)
+        audit = [json.loads(e.payload) for e in events if e.event_type == "retry_payment"]
+        consistent = (_consistent(c, rows) and len(audit) == int(payment is not None)
+                      and (not payment or (payment.status == audit[0].get("status")
+                          and payment.transaction_id == audit[0].get("transaction_id")
+                          and payment.amount_paise == audit[0].get("amount_charged_paise"))))
+        state = ("REVIEW_REQUIRED" if not consistent else payment.status if payment else
+                 "SETTLED_ELSEWHERE" if c.status == "recovered" else "NO_COMMIT_VISIBLE")
+        return dict(call_id=cid, state=state, customer_retry_count=c.retry_count,
+                    transaction_id=payment.transaction_id if payment else None,
+                    amount_paise=payment.amount_paise if payment else None,
+                    timeline=[dict(event=e.event_type, at=e.created_at) for e in events])

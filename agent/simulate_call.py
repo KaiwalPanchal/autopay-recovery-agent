@@ -76,7 +76,12 @@ def run_scenario(customer_id: str, scenario_type: str) -> Dict[str, Any]:
 
         # Tool Invocation
         print(f"\n⚙️  [TOOL INVOKED] retry_payment('{customer.customer_id}')")
-        retry_res = payment_service.retry_payment(customer.customer_id).model_dump()
+        from backend.attempts import retry_for_call
+        call_id = db.create_call(customer.customer_id, "text")
+        recovery_machine.verify_identity(call_id, customer.card_last4)
+        recovery_machine.record_intent(call_id, "pay_now")
+        retry_res = retry_for_call(call_id).model_dump()
+        recovery_machine.finalize(call_id)
         state.record_action("retry_payment", retry_res)
         print(f"📥 [BACKEND RESPONSE] Status: {retry_res.get('status')} | Txn: {retry_res.get('transaction_id')}")
 

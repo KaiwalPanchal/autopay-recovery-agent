@@ -126,10 +126,12 @@ def create_call_tools(cid: str, customer_id: str, tool_call_log: list):
         if code:
             tool_call_log.append({"tool": "retry_payment", "guard_blocked": code})
             return {"status": "error", "code": code, "message": f"Retry blocked: {code}"}
-        start = time.monotonic()
-        res = payment_service.retry_payment(customer_id).model_dump()
-        latency = int((time.monotonic() - start) * 1000)
-        db.add_event(cid, "retry_payment", res, latency)
+        from backend.attempts import retry_for_call, Refused
+        try:
+            res = retry_for_call(cid).model_dump()
+        except Refused as exc:
+            tool_call_log.append({"tool": "retry_payment", "guard_blocked": str(exc)})
+            return {"status": "error", "code": str(exc)}
         tool_call_log.append({"tool": "retry_payment", "output": res})
         return {"status": "ok", "data": res}
 

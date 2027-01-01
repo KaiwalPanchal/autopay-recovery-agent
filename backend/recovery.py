@@ -8,7 +8,7 @@ import hmac
 from .database import db, now
 
 MAX_IDENTITY_ATTEMPTS = 3
-LOCKING_INTENTS = {'cancel_subscription', 'decline'}
+LOCKING_INTENTS = {'cancel_subscription', 'decline', 'request_human', 'dispute_amount'}
 PAYMENT_ACTIONS = {'payment_details', 'retry_payment', 'generate_payment_link', 'schedule_retry'}
 # Customer record to leave behind per outcome. Outcomes not listed leave the status alone
 # (RECOVERED / PAYMENT_LINK_SENT / SCHEDULED were already written by the payment service).
@@ -39,16 +39,18 @@ class RecoveryStateMachine:
         db.update_customer(cid, current_state=new_state, status=status, notes=notes)
         return True, f'Customer transitioned to {new_state}.'
 
-    def guard(self, call, action):
+    def guard(self, call, action, customer=None):
         if call.locked:
             return 'CALL_LOCKED'
         if call.finalized_at:
             return 'CALL_FINALIZED'
         if action in PAYMENT_ACTIONS and not call.identity_verified:
             return 'IDENTITY_NOT_VERIFIED'
-        c = db.get_customer(call.customer_id)
+        c = customer if customer is not None else db.get_customer(call.customer_id)
         if c is None:
             return 'CUSTOMER_NOT_FOUND'
+        if c.status == 'recovered' and action in ('generate_payment_link', 'schedule_retry'):
+            return 'ALREADY_PAID'
         if action == 'retry_payment' and c.simulated_outcome in {'CARD_EXPIRED', 'NEEDS_PAYMENT_METHOD'}:
             return 'NOT_RETRYABLE'
         if action == 'retry_payment' and c.retry_count >= 2:

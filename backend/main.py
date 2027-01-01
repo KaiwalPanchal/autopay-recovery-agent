@@ -2,7 +2,9 @@
 
 Auth and CORS are configured in backend/security.py (fail closed, no default tokens).
 """
-import os, time
+import os
+from sqlalchemy.exc import OperationalError
+from .attempts import retry_for_call, Refused, inspect_attempt
 from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from .database import db
@@ -135,6 +137,8 @@ def intent(cid: str, body: IntentRequest):
     c = call(cid)
     if c.finalized_at:
         raise HTTPException(403, detail=envelope('CALL_FINALIZED'))
+    if body.intent == 'pay_now' and not c.identity_verified:
+        raise HTTPException(403, detail=envelope('IDENTITY_NOT_VERIFIED'))
     recovery_machine.record_intent(cid, body.intent)
     return envelope('OK', {'recorded': body.intent})
 
@@ -155,11 +159,21 @@ def payment(cid: str):
 
 @internal_api.post('/{cid}/retry')
 def retry(cid: str):
-    c = guard(cid, 'retry_payment')
-    start = time.monotonic()
-    r = payment_service.retry_payment(c.customer_id).model_dump()
-    db.add_event(cid, 'retry_payment', r, int((time.monotonic() - start) * 1000))
-    return envelope('OK', r)
+    try:
+        return envelope('OK', retry_for_call(cid).model_dump())
+    except Refused as exc:
+        raise HTTPException(404 if str(exc) == 'CALL_NOT_FOUND' else 403,
+                            detail=envelope(str(exc))) from exc
+    except OperationalError as exc:
+        raise HTTPException(503, detail=envelope('OUTCOME_UNKNOWN')) from exc
+
+
+@operator_api.get('/calls/{cid}/attempt')
+def attempt(cid: str):
+    result = inspect_attempt(cid)
+    if result is None:
+        raise HTTPException(404, 'Call not found')
+    return result
 
 
 @internal_api.post('/{cid}/payment-link')
