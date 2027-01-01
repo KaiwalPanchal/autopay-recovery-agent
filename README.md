@@ -10,7 +10,7 @@ python -m evals.compare_routes
 python -m pytest tests/test_attempts.py tests/test_routes.py -q
 ```
 
-[Two local models](docs/routing-evidence.md) routed 4/12 and 2/12 correctly. The scripted reminder routed 8/12 cases correctly. Backend checks and fallback brought final matches to 9/12. [Walk through a permitted retry, blocked request and pilot scorecard](docs/operator-study.md). [Inspect a lost acknowledgement](docs/retry-incidents.md). The two strongest demonstrations are the mismatch between requests and outcomes and the SQLite failure tests. Voice and outbound calling are unavailable.
+[Two local models](docs/routing-evidence.md) routed 4/12 and 2/12 correctly. The scripted reminder routed 8/12 cases correctly. After backend checks and fallback, final matches were 9/12 for the script, 9/12 for Qwen2.5 and 7/12 for Qwen3. [Walk through a permitted retry, blocked request and pilot scorecard](docs/operator-study.md). [Inspect a lost acknowledgement](docs/retry-incidents.md). The two strongest demonstrations are the mismatch between requests and outcomes and the SQLite failure tests. Voice and outbound calling are unavailable.
 
 ## What this is, and what it is not
 
