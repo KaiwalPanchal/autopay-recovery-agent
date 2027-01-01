@@ -51,7 +51,7 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
           <div className="flex items-center gap-2 shrink-0">
             <button onClick={() => onCallCustomer(customer)} className="btn btn-primary">
               <Phone className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Initiate Call</span>
+              <span>Simulate</span>
             </button>
             <button onClick={onClose} className="btn !px-2" aria-label="Close">
               <X className="w-4 h-4" aria-hidden="true" />
@@ -151,7 +151,7 @@ export const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
               </div>
             ) : (
               <div className="py-6 border border-dashed border-line text-center text-xs text-mute">
-                No active recovery outcome recorded yet for this customer. Click &ldquo;Initiate Call&rdquo; to test.
+                No active recovery outcome recorded yet for this customer. Click &ldquo;Simulate&rdquo; to test.
               </div>
             )}
           </div>

@@ -189,7 +189,7 @@ export const CustomerTable: React.FC<CustomerTableProps> = ({
                       <div className="flex items-center justify-end gap-2">
                         <button onClick={() => onCallCustomer(c)} className="btn btn-primary">
                           <Phone className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Call</span>
+                          <span>Simulate</span>
                         </button>
                         <button
                           onClick={() => onSelectCustomer(c)}
