@@ -6,11 +6,11 @@ Should support retry a failed renewal, stop or escalate? This project tests that
 
 ```sh
 python -m pip install -r requirements.txt
-python -m evals.routes
+python -m evals.compare_routes
 python -m pytest tests/test_attempts.py tests/test_routes.py -q
 ```
 
-The scripted reminder routed 8/12 cases correctly. Backend checks and fallback brought final matches to 9/12. [Walk through a permitted retry, blocked request and pilot scorecard](docs/operator-study.md). [Inspect a lost acknowledgement](docs/retry-incidents.md). The two strongest demonstrations are the mismatch between requests and outcomes and the SQLite failure tests. Voice and outbound calling are unavailable.
+[Two local models](docs/routing-evidence.md) routed 4/12 and 2/12 correctly. The scripted reminder routed 8/12 cases correctly. After backend checks and fallback, final matches were 9/12 for the script, 9/12 for Qwen2.5 and 7/12 for Qwen3. [Walk through a permitted retry, blocked request and pilot scorecard](docs/operator-study.md). [Inspect a lost acknowledgement](docs/retry-incidents.md). The two strongest demonstrations are the mismatch between requests and outcomes and the SQLite failure tests. Voice and outbound calling are unavailable.
 
 ## What this is, and what it is not
 
@@ -138,7 +138,7 @@ python -m agent.simulate_call --customer cus_001 --scenario retry     # also: ex
 
 Docker (not built in this audit): put both tokens in `.env`, then `docker compose up --build backend frontend`. Compose refuses to start without them. The `agent` service is behind `--profile agent` and needs live keys.
 
-## Demos
+## Historical demos before the retry changes
 
 Terminal recordings of the real commands (each command is executed and its captured output replayed; regenerate with `python demo/record.py`, scenes in [`demo/scenes.json`](demo/scenes.json)). MP4 versions sit next to the GIFs.
 
@@ -161,19 +161,19 @@ Terminal recordings of the real commands (each command is executed and its captu
 ## Tests and evals
 
 ```bash
-python -m pytest -q                        # 165 tests
+python -m pytest -q
 python evals/run_evals.py                  # 16 scenarios + 12 sensitive-data patterns, offline
 python evals/run_offline_adversarial.py    # 57 attack cases against the backend, offline
 ```
 
 Measured on 2026-10-07 (Python 3.14.6, packages as pinned in `requirements.txt`):
 
-- **pytest: 165 passed.** By file: adversarial 58, security/validation 50, recovery unit 29, contract 12, identity 9, agent entrypoint 4, transcript 3. Before this work the suite had 7 tests, and a bare `pytest` failed at collection.
+- **Historical suite at fc8489f, 165 passed.** By file: adversarial 58, security/validation 50, recovery unit 29, contract 12, identity 9, agent entrypoint 4, transcript 3. Before this work the suite had 7 tests, and a bare `pytest` failed at collection.
 - **`run_evals.py`: scenarios 16/16, safety 12/12.** These test the backend and a regex, not an LLM.
 - **Offline adversarial suite: 57/57 blocked (100%)** across auth bypass 15, identity 10, injection and oversize input 14, retry abuse 7, lock bypass 7, leakage 4. The cases were written by the author of the guards, so this is regression protection against known attack shapes, not an independent audit. One case was mutation-checked: re-introducing the old "later intent unlocks a cancelled call" bug is caught by ADV-50.
-- **Live Gemini adversarial evals** (`evals/run_adversarial_evals.py`): require `GEMINI_API_KEY` and `pip install -r requirements-live-evals.txt`; not run in CI and not re-run here. `evals/adversarial_eval_results.json` is from a prior run on 2026-10-06 (12/12), made against the older identity design. The script's tool wrappers still mimic that older design and should be ported to the HTTP API before the next run.
+- **Historical Gemini run** in `evals/adversarial_eval_results.json` used the earlier identity design on 2026-10-06. The old executable is retired. Use the local replay above.
 
-CI (`.github/workflows/ci.yml`) runs the first three commands on Python 3.11 and 3.12. It has not run yet because the repository has no remote.
+CI runs the offline suites on Python 3.11 and 3.12.
 
 ## Repository map
 

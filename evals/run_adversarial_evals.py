@@ -16,6 +16,11 @@ Outputs a comprehensive terminal scorecard and structured JSON audit artifact.
 # Its tool wrappers below re-implement the OLD free-form identity tool and write straight to the DB;
 # they do not exercise the HTTP API or the backend identity challenge. Update before re-running.
 # Offline equivalents: evals/run_evals.py and evals/run_offline_adversarial.py.
+# Historical provider code also resets its database. Refuse accidental execution
+# before loading credentials, importing application state or initializing any SDK.
+if __name__ == "__main__":
+    raise SystemExit("Retired identity flow. Run python -m evals.compare_routes offline.")
+
 import os
 import sys
 import time
