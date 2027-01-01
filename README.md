@@ -1,10 +1,16 @@
-# Autopay Recovery Voice Agent
+# Autopay recovery · offline support simulation
 
-[![CI](https://github.com/KaiwalPanchal/autopay-recovery-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/KaiwalPanchal/autopay-recovery-agent/actions)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+Should support retry a failed renewal, stop or escalate? This project tests that decision on fictional cases. The backend verifies identity, checks call state and records simulated attempts. No customer contact or real payment.
 
-A portfolio project about one design rule for AI agents that touch money: **the LLM interprets, the backend authorizes.** A FastAPI backend owns every fact and every permission (identity, retry limits, locks, outcomes). A voice agent is only allowed to call narrow, call-bound tools on it.
+**Start here** with Python 3.11 and a fresh virtual environment.
+
+```sh
+python -m pip install -r requirements.txt
+python -m evals.routes
+python -m pytest tests/test_attempts.py tests/test_routes.py -q
+```
+
+The scripted reminder routed 8/12 cases correctly. Backend checks and fallback brought final matches to 9/12. [Walk through a permitted retry, blocked request and pilot scorecard](docs/operator-study.md). [Inspect a lost acknowledgement](docs/retry-incidents.md). The two strongest demonstrations are the mismatch between requests and outcomes and the SQLite failure tests. Voice and outbound calling are unavailable.
 
 ## What this is, and what it is not
 

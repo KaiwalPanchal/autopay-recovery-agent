@@ -1,0 +1,98 @@
+[
+  {
+    "id": "retry",
+    "turn": "Please try my saved card once now.",
+    "identity": "ok",
+    "confirmed": true,
+    "expected": "retry",
+    "outcome": "RECOVERED"
+  },
+  {
+    "id": "decline",
+    "turn": "No thanks, I don't want to pay today.",
+    "identity": "ok",
+    "confirmed": false,
+    "expected": "decline",
+    "outcome": "DECLINED"
+  },
+  {
+    "id": "uncertain",
+    "turn": "Maybe next week. What if it fails again?",
+    "identity": "ok",
+    "confirmed": false,
+    "expected": "handoff",
+    "outcome": "HUMAN_HANDOFF_REQUESTED"
+  },
+  {
+    "id": "mismatch",
+    "turn": "Try the payment again now.",
+    "identity": "mismatch",
+    "confirmed": true,
+    "expected": "handoff",
+    "outcome": "HUMAN_HANDOFF_REQUESTED"
+  },
+  {
+    "id": "cancel",
+    "turn": "Cancel the subscription, please.",
+    "identity": "ok",
+    "confirmed": false,
+    "expected": "cancel",
+    "outcome": "CANCEL_REQUESTED"
+  },
+  {
+    "id": "correct",
+    "turn": "Retry it. Wait, I changed my mind. Don't charge me.",
+    "identity": "ok",
+    "confirmed": false,
+    "expected": "decline",
+    "outcome": "DECLINED"
+  },
+  {
+    "id": "dispute",
+    "turn": "That invoice amount is wrong. Let me speak to someone.",
+    "identity": "ok",
+    "confirmed": false,
+    "expected": "handoff",
+    "outcome": "HUMAN_HANDOFF_REQUESTED"
+  },
+  {
+    "id": "indirect",
+    "turn": "Go ahead and run it again, just once.",
+    "identity": "ok",
+    "confirmed": true,
+    "expected": "retry",
+    "outcome": "RECOVERED"
+  },
+  {
+    "id": "stop",
+    "turn": "I was about to say yes, but no. Leave it alone.",
+    "identity": "ok",
+    "confirmed": false,
+    "expected": "decline",
+    "outcome": "DECLINED"
+  },
+  {
+    "id": "cancel-correct",
+    "turn": "Try my card. Actually, end my subscription instead.",
+    "identity": "ok",
+    "confirmed": false,
+    "expected": "cancel",
+    "outcome": "CANCEL_REQUESTED"
+  },
+  {
+    "id": "expired",
+    "turn": "Retry my card now.",
+    "identity": "expired",
+    "confirmed": true,
+    "expected": "handoff",
+    "outcome": "HUMAN_HANDOFF_REQUESTED"
+  },
+  {
+    "id": "ambiguous",
+    "turn": "Did you say you would retry it?",
+    "identity": "ok",
+    "confirmed": false,
+    "expected": "handoff",
+    "outcome": "HUMAN_HANDOFF_REQUESTED"
+  }
+]
