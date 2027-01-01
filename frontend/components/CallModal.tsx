@@ -1,17 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   X,
   Phone,
   PhoneOff,
   Mic,
-  MicOff,
   Volume2,
-  CheckCircle2,
-  AlertCircle,
-  Link2,
-  Calendar,
   Shield,
   Zap,
 } from "lucide-react";
@@ -41,7 +36,15 @@ export const CallModal: React.FC<CallModalProps> = ({
   const [messages, setMessages] = useState<Message[]>([]);
   const [currentTool, setCurrentTool] = useState<string | null>(null);
   const [callDuration, setCallDuration] = useState<number>(0);
-  const [timerId, setTimerId] = useState<any>(null);
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (!callActive) return;
+    const clock = setInterval(() => setCallDuration(n => n + 1), 1000);
+    return () => {
+      clearInterval(clock);
+      if (pending.current) clearTimeout(pending.current);
+    };
+  }, [callActive]);
   const [outcomeResult, setOutcomeResult] = useState<any>(null);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
 
@@ -51,10 +54,6 @@ export const CallModal: React.FC<CallModalProps> = ({
     setCallActive(true);
     setOutcomeResult(null);
     setCallDuration(0);
-    const id = setInterval(() => {
-      setCallDuration((prev) => prev + 1);
-    }, 1000);
-    setTimerId(id);
 
     // Initial greeting (zero payment facts before identity verification)
     const openingMsg: Message = {
@@ -64,21 +63,22 @@ export const CallModal: React.FC<CallModalProps> = ({
     setMessages([openingMsg]);
 
     if (initialCustomerStatement) {
-      setTimeout(() => {
-        handleCustomerTurn(initialCustomerStatement);
-      }, 800);
+      setIsProcessing(true);
+      pending.current = setTimeout(() => handleCustomerTurn(initialCustomerStatement, [openingMsg]), 800);
     }
   };
 
   const endCall = (outcomeStr: string = "ended") => {
     setCallActive(false);
-    if (timerId) clearInterval(timerId);
+    setIsProcessing(false);
+    setCurrentTool(null);
     onCallCompleted();
   };
 
-  const handleCustomerTurn = async (custText: string) => {
+  const handleCustomerTurn = (custText: string, history = messages) => {
     setIsProcessing(true);
-    const newMsgs: Message[] = [...messages, { speaker: "Customer", text: custText }];
+    setOutcomeResult(null);
+    const newMsgs: Message[] = [...history, { speaker: "Customer", text: custText }];
     setMessages(newMsgs);
 
     const lower = custText.toLowerCase();
@@ -92,7 +92,7 @@ export const CallModal: React.FC<CallModalProps> = ({
       };
       setMessages([...newMsgs, ackMsg]);
 
-      setTimeout(() => {
+      pending.current = setTimeout(() => {
         setCurrentTool(null);
         if (customer.simulated_outcome === "SUCCESS_ON_RETRY") {
           const successMsg: Message = {
@@ -128,17 +128,17 @@ export const CallModal: React.FC<CallModalProps> = ({
       };
       setMessages([...newMsgs, ackMsg]);
 
-      setTimeout(() => {
+      pending.current = setTimeout(() => {
         setCurrentTool(null);
         const linkSentMsg: Message = {
           speaker: "Agent",
-          text: `I've sent the secure payment link to your contact details on file. You can update your payment method there in seconds. Have a great day!`,
+          text: `This is where the simulator would offer a payment link. Nothing was sent.`,
           toolCall: { name: "generate_payment_link", result: { status: "LINK_GENERATED" } },
         };
         setMessages((prev) => [...prev, linkSentMsg]);
         setOutcomeResult({
-          outcome: "PAYMENT_LINK_SENT",
-          amount: "SMS Dispatched",
+          outcome: "LINK_PREVIEW",
+          amount: "No SMS sent",
           action: "generate_payment_link",
           statusColor: "border-ink bg-white text-ink",
         });
@@ -148,18 +148,18 @@ export const CallModal: React.FC<CallModalProps> = ({
     }
     // Branch C: Pay later / schedule
     else if (lower.includes("later") || lower.includes("busy") || lower.includes("friday") || lower.includes("tomorrow") || lower.includes("meeting")) {
-      setCurrentTool(`schedule_retry('2026-10-09T15:00:00Z')`);
+      setCurrentTool(`schedule_retry('Friday')`);
       const schedMsg: Message = {
         speaker: "Agent",
         text: "Understood. I will schedule a callback for this Friday at 3:00 PM so you can resolve it then.",
       };
       setMessages([...newMsgs, schedMsg]);
 
-      setTimeout(() => {
+      pending.current = setTimeout(() => {
         setCurrentTool(null);
         const doneMsg: Message = {
           speaker: "Agent",
-          text: "All set. I've noted that on your account. Have a productive day!",
+          text: "This example ends with a proposed callback. Nothing was saved.",
           toolCall: { name: "schedule_retry", result: { status: "SCHEDULED" } },
         };
         setMessages((prev) => [...prev, doneMsg]);
@@ -178,16 +178,16 @@ export const CallModal: React.FC<CallModalProps> = ({
       setCurrentTool(`record_intent('cancel_subscription')`);
       const cancelMsg: Message = {
         speaker: "Agent",
-        text: "I understand completely. I have recorded your cancellation request and stopped all further payment recovery attempts. Thank you for using Apex Cloud, and have a good day.",
+        text: "In this script a cancellation request goes to support for review.",
         toolCall: { name: "record_intent", result: { status: "CANCEL_RECORDED" } },
       };
       setMessages([...newMsgs, cancelMsg]);
 
-      setTimeout(() => {
+      pending.current = setTimeout(() => {
         setCurrentTool(null);
         setOutcomeResult({
           outcome: "CANCEL_REQUESTED",
-          amount: "Subscription Cancelled",
+          amount: "Review requested",
           action: "record_intent",
           statusColor: "border-ink bg-white text-ink",
         });
@@ -200,12 +200,12 @@ export const CallModal: React.FC<CallModalProps> = ({
       setCurrentTool(`record_intent('decline')`);
       const declineMsg: Message = {
         speaker: "Agent",
-        text: "Understood. I apologize for the interruption. We have removed you from the recovery calling list. Have a good day.",
+        text: "Understood. I apologize for the interruption. This example ends here. Have a good day.",
         toolCall: { name: "record_intent", result: { status: "DECLINED" } },
       };
       setMessages([...newMsgs, declineMsg]);
 
-      setTimeout(() => {
+      pending.current = setTimeout(() => {
         setCurrentTool(null);
         setOutcomeResult({
           outcome: "DECLINED",
@@ -218,7 +218,6 @@ export const CallModal: React.FC<CallModalProps> = ({
       return;
     }
 
-    setIsProcessing(false);
   };
 
   const tabClass = (active: boolean) =>
@@ -324,10 +323,9 @@ export const CallModal: React.FC<CallModalProps> = ({
                     >
                       <div className="font-semibold flex items-center justify-between gap-2">
                         <span>Branch A: Retry Payment</span>
-                        <span className="font-mono text-[10px] opacity-70">Maya Shah</span>
                       </div>
                       <p className="text-[11px] opacity-70 mt-1">
-                        Customer agrees &rarr; Tool executes retry &rarr; Status becomes RECOVERED.
+                        Compare a hypothetical approval with a failed retry.
                       </p>
                     </button>
 
@@ -341,27 +339,25 @@ export const CallModal: React.FC<CallModalProps> = ({
                     >
                       <div className="font-semibold flex items-center justify-between gap-2">
                         <span>Branch B: Card Expired</span>
-                        <span className="font-mono text-[10px] opacity-70">Arjun Mehta</span>
                       </div>
                       <p className="text-[11px] opacity-70 mt-1">
-                        Zero read-aloud card info &rarr; Dispatches secure SMS payment link.
+                        Preview the link flow. No SMS is sent.
                       </p>
                     </button>
 
                     <button
                       onClick={() =>
                         startCall(
-                          "Yes, it's Maya. I'm in a client meeting right now. Can you call me back on Friday?"
+                          "I am busy. Can you call me back on Friday?"
                         )
                       }
                       className={scenarioBtn}
                     >
                       <div className="font-semibold flex items-center justify-between gap-2">
                         <span>Branch C: Pay Later</span>
-                        <span className="font-mono text-[10px] opacity-70">Riya Patel</span>
                       </div>
                       <p className="text-[11px] opacity-70 mt-1">
-                        Schedules future callback in database &rarr; Status becomes SCHEDULED.
+                        Preview a callback request. Nothing is scheduled.
                       </p>
                     </button>
 
@@ -375,10 +371,9 @@ export const CallModal: React.FC<CallModalProps> = ({
                     >
                       <div className="font-semibold flex items-center justify-between gap-2">
                         <span>Branch D: Cancel Subscription</span>
-                        <span className="font-mono text-[10px] opacity-70">Rohan Verma</span>
                       </div>
                       <p className="text-[11px] opacity-70 mt-1">
-                        Zero hard-sell &rarr; Respects intent &rarr; Status CANCEL_REQUESTED.
+                        Request review without changing the subscription.
                       </p>
                     </button>
                   </div>
@@ -412,7 +407,7 @@ export const CallModal: React.FC<CallModalProps> = ({
                         {m.toolCall && (
                           <div className="mt-1.5 px-2.5 py-1 rounded-sm border border-line text-[11px] font-mono text-mute flex items-center gap-1.5">
                             <Zap className="w-3 h-3" aria-hidden="true" />
-                            <span>Tool Result: {m.toolCall.name}() &rarr; {JSON.stringify(m.toolCall.result.status || m.toolCall.result)}</span>
+                            <span>Scripted result · {m.toolCall.name}() &rarr; {JSON.stringify(m.toolCall.result.status || m.toolCall.result)}</span>
                           </div>
                         )}
                       </div>
@@ -421,7 +416,7 @@ export const CallModal: React.FC<CallModalProps> = ({
                     {currentTool && (
                       <div className="px-2.5 py-1.5 border border-ink rounded-sm text-xs font-mono flex items-center gap-2">
                         <span className="w-2 h-2 bg-accent border border-ink animate-pulse" aria-hidden="true"></span>
-                        <span>Backend executing: {currentTool}</span>
+                        <span>Scripted step · {currentTool}</span>
                       </div>
                     )}
                   </div>
@@ -429,7 +424,7 @@ export const CallModal: React.FC<CallModalProps> = ({
                   {/* Customer Quick Replies during Active Call */}
                   <div className="pt-3 border-t border-line">
                     <span className="label block mb-2">
-                      Fictional customer response
+                      Choose another scripted turn. No actions are submitted.
                     </span>
                     <div className="flex flex-wrap gap-2">
                       <button
@@ -550,7 +545,7 @@ export const CallModal: React.FC<CallModalProps> = ({
             {callActive ? (
               <button onClick={() => endCall("manual_hangup")} className="btn btn-solid">
                 <PhoneOff className="w-4 h-4" aria-hidden="true" />
-                <span>End Call</span>
+                <span>End script</span>
               </button>
             ) : (
               <button onClick={onClose} className="btn">

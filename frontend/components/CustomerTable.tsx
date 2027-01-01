@@ -97,7 +97,7 @@ export const CustomerTable: React.FC<CustomerTableProps> = ({
             Customer Recovery Queue
           </h2>
           <p className="text-xs text-mute mt-2 max-w-xl">
-            10 Authentic customer personas with simulated payment failures &amp; deterministic outcomes
+            10 fictional accounts with simulated payment failures &amp; deterministic outcomes
           </p>
         </div>
 
