@@ -94,7 +94,7 @@ export default function DashboardPage() {
 
       {/* Footer */}
       <footer className="border-t border-line px-5 sm:px-8 py-6 text-center label">
-        Autopay Recovery System &middot; LiveKit Voice Agent &middot; 10 Fictional Customer Dataset &middot; Deterministic Simulation
+        Autopay Recovery System &middot; Text simulator &middot; 10 fictional accounts &middot; Deterministic Simulation
       </footer>
 
       {/* Call Modal */}

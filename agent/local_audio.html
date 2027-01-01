@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recovery · Local speech test</title>
+<style>
+body{max-width:680px;margin:8vh auto;padding:0 24px;background:#f6f6f2;color:#222;font:17px/1.5 system-ui}
+h1{font:normal 44px Georgia;margin:.5em 0}small{font:14px monospace}
+button{padding:11px 17px;border:1px solid;border-radius:4px;background:white;font:inherit;cursor:pointer;margin:4px 0}
+button:first-child{background:#def58e}button:disabled{opacity:.45;cursor:default}
+ol{padding:0;list-style:none}li{border-top:1px solid #bbb;padding:10px 0}
+audio{width:100%;margin:16px 0}fieldset{border:0;margin:0;padding:0}
+</style>
+<small>AUTOPAY / OFFLINE SPEECH TEST</small>
+<h1>Correct a retry request</h1>
+<p>Practice with a fictional account. No charges, calls or provider access. Each connection starts a fresh session. Use the three generated clips or speak for up to six seconds. Only use fictional data.</p>
+<div><button id="start">Start session</button> <button id="end" disabled>Disconnect</button></div>
+<audio id="player" controls></audio>
+<fieldset disabled id="choices">
+<button data-clip="identity">1 · Verify 4242</button>
+<button data-clip="request">2 · Request retry</button>
+<button data-clip="correction">3 · Stop</button>
+<button id="mic">Use microphone for 6 seconds</button>
+</fieldset>
+<p id="status" role="status">Microphone off. The audio worker can propose a retry but cannot execute one.</p>
+<ol id="log"></ol>
+<script>
+const byId = id => document.getElementById(id);
+const player = byId('player'), choices = byId('choices'), statusLine = byId('status');
+let socket, context, session, stream;
+function stopMic() { stream?.getTracks().forEach(t => t.stop()); stream = undefined; }
+function fail() { stopMic(); socket?.close(); statusLine.textContent = 'Audio failed. Start a new session.'; }
+const responses = {greeting:'Please verify the fictional account.',verified:'Verified. What would you like to do?',
+ proposed:'Retry proposed. Nothing was charged.',stopped:'Stopped. No payment was attempted.',review:'Needs support. No payment attempted.'};
+byId('start').onclick = async () => {
+  byId('start').disabled = true;
+  player.pause(); byId('log').replaceChildren();
+  context ??= new AudioContext();
+  await context.resume();
+  session = null;
+  const ws = socket = new WebSocket('ws://' + location.host + '/session');
+  byId('end').disabled = false;
+  ws.onmessage = event => {
+    const {call, reply, ms} = JSON.parse(event.data);
+    if (session && session !== call) return fail();
+    session = call;
+    const item = document.createElement('li');
+    item.textContent = responses[reply] + (ms === undefined ? ' ' + call : ' · ' + ms + ' ms');
+    byId('log').append(item);
+    player.src = '/audio/' + reply;
+    player.play().catch(() => { statusLine.textContent = 'Press play to hear the response.'; });
+    choices.disabled = ['stopped','review'].includes(reply);
+    statusLine.textContent = 'Choose a turn. A new turn interrupts playback.';
+  };
+  ws.onclose = () => {
+    stopMic(); choices.disabled = true; byId('end').disabled = true; byId('start').disabled = false;
+    statusLine.textContent = 'Session closed. No payment possible.';
+  };
+};
+byId('end').onclick = () => { player.pause(); stopMic(); socket.close(); };
+async function sendAudio(ws, bytes) {
+  if (ws !== socket || ws.readyState !== 1) return;
+  const audio = await context.decodeAudioData(bytes);
+  if (audio.duration > 8) return fail();
+  const offline = new OfflineAudioContext(1, Math.ceil(16000 * audio.duration), 16000);
+  const source = offline.createBufferSource();
+  source.buffer = audio; source.connect(offline.destination); source.start();
+  const rendered = await offline.startRendering();
+  if (ws === socket && ws.readyState === 1) {
+    statusLine.textContent = 'Recognizing speech locally…';
+    ws.send(rendered.getChannelData(0));
+  }
+}
+for (const button of document.querySelectorAll('[data-clip]')) button.onclick = async () => {
+  const ws = socket;
+  choices.disabled = true;
+  player.pause();
+  try {
+    const url = '/audio/' + button.dataset.clip;
+    player.src = url;
+    await player.play();
+    const bytes = await (await fetch(url)).arrayBuffer();
+    if (!player.ended && ws.readyState === 1) await new Promise(resolve => player.addEventListener('ended', resolve, {once:true}));
+    await sendAudio(ws, bytes);
+  } catch { if (ws === socket) fail(); }
+};
+byId('mic').onclick = async () => {
+  const ws = socket;
+  choices.disabled = true; player.pause();
+  try {
+    const input = await navigator.mediaDevices.getUserMedia({audio:true});
+    if (ws !== socket || ws.readyState !== 1) { input.getTracks().forEach(t => t.stop()); return; }
+    stream = input;
+    const recorder = new MediaRecorder(input), chunks = [];
+    recorder.ondataavailable = e => chunks.push(e.data);
+    recorder.onstop = async () => {
+      input.getTracks().forEach(t => t.stop());
+      if (ws === socket && ws.readyState === 1) {
+        try { await sendAudio(ws, await new Blob(chunks).arrayBuffer()); } catch { fail(); }
+      }
+    };
+    statusLine.textContent = 'Microphone on for six seconds. Use fictional data only.';
+    recorder.start();
+    setTimeout(() => { if (recorder.state === 'recording') recorder.stop(); }, 6000);
+  } catch { if (ws === socket) fail(); }
+};
+</script></html>

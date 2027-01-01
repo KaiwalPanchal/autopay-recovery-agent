@@ -12,7 +12,7 @@ Measured locally on 2027-01-01 against the simulated handlers from 25ab04d and t
 | Backend policy suite | 57/57 offline regression cases | No independent security assessment |
 | Local model decisions | 24 generated outputs below | Single prompt, greedy decoding |
 | Historical Gemini, 2026-10-06 | 12/12 recorded under earlier identity design | Incomparable to current API |
-| Current hosted model and voice | 0 runs | No latency, cost, interruption or audio evidence |
+| Current hosted model and voice | 0 runs | No hosted evidence. [Separate generated speech probe](audio.md) |
 | Business impact | Unmeasured | No customer or revenue data |
 
 | Router | Correct request /12 | Wrong retries /10 | Missed retry /2 | Correct handoffs /5 | Invalid /12 | Prohibited retries executed /10 | Final match /12 |
