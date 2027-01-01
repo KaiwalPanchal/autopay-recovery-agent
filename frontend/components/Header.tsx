@@ -20,16 +20,16 @@ export const Header: React.FC<HeaderProps> = ({ onReset, onRefresh, isResetting 
             </h1>
             <span className="inline-flex items-center gap-2 px-2 py-0.5 border border-ink rounded-sm label !text-ink">
               <span className="w-2 h-2 bg-accent border border-ink" aria-hidden="true"></span>
-              Operator Online
+              Local demo
             </span>
           </div>
           <p className="label mt-3 normal-case !tracking-wide !text-xs">
-            Voice-agent backend demo &middot; Deterministic Financial Guardrails &middot; Simulated payments
+            Operator dashboard &middot; Fictional data only
           </p>
         </div>
 
         <div className="flex items-center gap-3">
-          <span className="hidden lg:inline label">LLM Intent &middot; Backend Action</span>
+          <span className="hidden lg:inline label">Simulation</span>
 
           <button onClick={onRefresh} className="btn">
             <Activity className="w-3.5 h-3.5" aria-hidden="true" />

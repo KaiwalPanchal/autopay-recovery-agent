@@ -28,5 +28,61 @@ jobs:
         run: python evals/run_evals.py
       - name: Offline adversarial suite
         run: python evals/run_offline_adversarial.py
-      # Deliberately absent: evals/run_adversarial_evals.py. It calls the live Gemini API and
-      # needs keys; its results in evals/adversarial_eval_results.json are from a prior manual run.
+
+  dashboard:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      ENVIRONMENT: test
+      NEXT_PUBLIC_OPERATOR_TOKEN: dev-operator-token
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:8000
+      PYTHON_DOTENV_DISABLED: '1'
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare disposable browser test
+        run: |
+          python -m pip install -r requirements.txt playwright==1.59.0
+          python -m playwright install --with-deps chromium
+          npm ci --prefix frontend
+      - name: Capture the base and exercise the proposed dashboard
+        run: |
+          export AUTOPAY_DB_PATH="$RUNNER_TEMP/fictional.db"
+          python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 &
+          api=$!
+          trap 'kill "$api"' EXIT
+          capture() {
+            (cd "$1" && npm run build)
+            node "$1/node_modules/next/dist/bin/next" start "$1" -H 127.0.0.1 -p 3000 &
+            ui=$!
+            curl -fsS --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:3000/ >/dev/null
+            python e2e/dashboard.py "$2" proof
+            kill "$ui"
+            wait "$ui" || true
+          }
+          if git show "$BASE_SHA:frontend/components/CustomerTable.tsx" | grep -q '<span>Call</span>'; then
+            mkdir -p "$RUNNER_TEMP/base"
+            git archive "$BASE_SHA" frontend | tar -x -C "$RUNNER_TEMP/base"
+            npm ci --prefix "$RUNNER_TEMP/base/frontend"
+            capture "$RUNNER_TEMP/base/frontend" before
+          fi
+          capture frontend after
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fictional-dashboard
+          path: proof/
+          if-no-files-found: error

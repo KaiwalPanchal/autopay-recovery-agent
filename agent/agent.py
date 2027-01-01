@@ -42,8 +42,8 @@ def fetch_call_context(call_id: str):
         resp = RecoveryAgentTools(call_id).context()
     except RuntimeError:
         raise
-    except Exception as e:
-        logger.error(f"Could not reach backend for call context: {e}")
+    except Exception:
+        logger.error("Could not reach backend for call context")
         return None
     return resp.get("data") if resp.get("ok") else None
 
@@ -64,8 +64,8 @@ def attach_transcript_hook(session, call_id: str):
                 return
             speaker = "customer" if role == "user" else "agent"
             asyncio.get_running_loop().create_task(asyncio.to_thread(tools.record_transcript, speaker, text))
-        except Exception as e:  # never break the call
-            logger.warning(f"transcript hook error: {e}")
+        except Exception:  # never break the call
+            logger.warning("transcript hook error")
 
     session.on("conversation_item_added", on_item)
 
@@ -88,9 +88,9 @@ def create_voice_pipeline_agent(call_id: str):
                     api_key=gemini_key,
                     temperature=0.2,
                 )
-                logger.info(f"Initialized Google Gemini LLM provider: {gemini_model} (key ending in ...{gemini_key[-6:]})")
-            except Exception as e:
-                logger.warning(f"Could not load Google Gemini LLM ({e}), falling back to OpenAI")
+                logger.info(f"Initialized Google Gemini LLM provider: {gemini_model}")
+            except Exception:
+                logger.warning("Could not initialize Gemini, falling back to OpenAI")
                 llm_provider = openai.LLM(
                     model="gpt-4o-mini",
                     temperature=0.2,
@@ -135,25 +135,38 @@ def create_voice_pipeline_agent(call_id: str):
                 fnc_ctx=fnc_ctx,
             )
             return agent, system_instruction
-    except Exception as e:
-        logger.warning(f"LiveKit Voice agent initialization error: {e}")
+    except Exception:
+        logger.warning("LiveKit voice agent initialization error")
         return None, system_instruction
 
 
 async def entrypoint(ctx):
     """LiveKit Agents Job Entrypoint."""
-    logger.info(f"Connecting to room: {ctx.room.name}")
-    await ctx.connect()
 
     # The call id comes from the dispatch job metadata (server side). Participant metadata is
     # client-controlled and is deliberately NOT used to pick the customer.
     call_id = getattr(getattr(ctx, "job", None), "metadata", "")
-    if not call_id:
-        logger.error("LiveKit dispatch metadata must contain call_id.")
+    if not call_id or getattr(getattr(ctx.job, "room", None), "name", None) != f"recovery_{call_id}":
+        logger.error("Missing or mismatched room in dispatch.")
         return
-    call_ctx = fetch_call_context(call_id)
-    if not call_ctx:
-        logger.error(f"Backend does not know call {call_id}; refusing to start.")
+    call_ctx = await asyncio.to_thread(fetch_call_context, call_id)
+    if (not call_ctx or call_ctx.get("call_id") != call_id or call_ctx.get("locked") is not False
+            or call_ctx.get("finalized") is not False):
+        logger.error("Unknown or closed call.")
+        return
+
+    async def finalize_on_shutdown():
+        try:
+            result = await asyncio.to_thread(RecoveryAgentTools(call_id).finalize)
+            if not result.get("ok"):
+                logger.warning("Shutdown outcome unconfirmed. Operator review required.")
+        except Exception:
+            logger.warning("Shutdown outcome unavailable. Operator review required.")
+
+    ctx.add_shutdown_callback(finalize_on_shutdown)
+    await ctx.connect()
+    if ctx.room.name != f"recovery_{call_id}":
+        logger.error("Connected room does not match dispatch.")
         return
     customer_name = call_ctx.get("customer_name") or "the account holder"
     logger.info(f"Initiating recovery voice session for call: {call_id}")
@@ -180,5 +193,5 @@ if __name__ == "__main__":
     try:
         from livekit.agents import cli, WorkerOptions
         cli.run_app(WorkerOptions(entrypoint_fnc=entrypoint))
-    except Exception as e:
-        logger.info(f"To run with livekit worker: python -m agent.agent dev (Requires livekit-agents package: {e})")
+    except Exception:
+        logger.info("LiveKit worker stopped unexpectedly. Check installation and configuration.")

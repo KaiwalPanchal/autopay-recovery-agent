@@ -67,17 +67,17 @@ export default function DashboardPage() {
           <div className="max-w-2xl">
             <h2 className="label flex items-center gap-2">
               <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
-              Core Safety Principle: Separation of Concerns
+              Fictional accounts · Simulated payments
             </h2>
             <p className="font-serif text-2xl sm:text-3xl leading-tight tracking-tight mt-3">
-              <strong className="font-medium underline decoration-accent decoration-[3px] underline-offset-4">LLM decides what the customer means.</strong>{" "}
-              <span className="text-mute">Backend decides what the system is allowed to do. The voice model never invents amounts, links, or outcomes.</span>
+              <strong className="font-medium underline decoration-accent decoration-[3px] underline-offset-4">Try the scripted text simulator.</strong>{" "}
+              <span className="text-mute">Creating a session saves a record. This dashboard cannot connect audio or dial a phone.</span>
             </p>
           </div>
 
           <div className="flex items-center gap-2 label shrink-0">
             <Terminal className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>FastAPI &middot; LiveKit Agents &middot; WebRTC / SIP</span>
+            <span>Browser voice and SIP unavailable</span>
           </div>
         </section>
 
@@ -94,7 +94,7 @@ export default function DashboardPage() {
 
       {/* Footer */}
       <footer className="border-t border-line px-5 sm:px-8 py-6 text-center label">
-        Autopay Recovery System &middot; LiveKit Voice Agent &middot; 10 Fictional Customer Dataset &middot; Deterministic Simulation
+        Autopay Recovery System &middot; Text simulator &middot; 10 fictional accounts &middot; Deterministic Simulation
       </footer>
 
       {/* Call Modal */}

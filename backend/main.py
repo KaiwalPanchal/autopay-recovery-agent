@@ -113,7 +113,7 @@ def context(cid: str):
     c = call(cid)
     cust = db.get_customer(c.customer_id)
     return envelope('OK', {'call_id': c.call_id, 'customer_name': cust.name if cust else '',
-                           'identity_verified': c.identity_verified, 'locked': c.locked})
+                           'identity_verified': c.identity_verified, 'locked': c.locked, 'finalized': bool(c.finalized_at)})
 
 
 @internal_api.post('/{cid}/identity')

@@ -20,8 +20,8 @@ const mono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Autopay Recovery Voice Agent | Operator Dashboard",
-  description: "Autonomous Conversational Payment Recovery System with LiveKit, FastAPI, and Deterministic Financial Guardrails.",
+  title: "Autopay Recovery | Operator Simulation",
+  description: "Fictional payment recovery cases and a scripted text simulation.",
 };
 
 export default function RootLayout({

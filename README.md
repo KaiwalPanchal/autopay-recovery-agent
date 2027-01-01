@@ -10,7 +10,7 @@ python -m evals.compare_routes
 python -m pytest tests/test_attempts.py tests/test_routes.py -q
 ```
 
-[Two local models](docs/routing-evidence.md) routed 4/12 and 2/12 correctly. The scripted reminder routed 8/12 cases correctly. After backend checks and fallback, final matches were 9/12 for the script, 9/12 for Qwen2.5 and 7/12 for Qwen3. [Walk through a permitted retry, blocked request and pilot scorecard](docs/operator-study.md). [Inspect a lost acknowledgement](docs/retry-incidents.md). The two strongest demonstrations are the mismatch between requests and outcomes and the SQLite failure tests. Voice and outbound calling are unavailable.
+[Two local models](docs/routing-evidence.md) routed 4/12 and 2/12 correctly. The scripted reminder routed 8/12 cases correctly. After backend checks and fallback, final matches were 9/12 for the script, 9/12 for Qwen2.5 and 7/12 for Qwen3. [Walk through a permitted retry, blocked request and pilot scorecard](docs/operator-study.md). [Inspect a lost acknowledgement](docs/retry-incidents.md). The two strongest demonstrations are the mismatch between requests and outcomes and the SQLite failure tests. Try the [optional Windows speech lab](docs/audio.md) with a local model and generated speech. Human microphone and LiveKit verification are pending. There is no outbound calling.
 
 ## What this is, and what it is not
 
@@ -20,17 +20,18 @@ python -m pytest tests/test_attempts.py tests/test_routes.py -q
 | Payments | **Simulated.** `backend/payments.py` is a deterministic fake. No money moves, no gateway is called |
 | Text harness and CLI simulation (`agent/text_harness.py`, `agent/simulate_call.py`) | Implemented. They drive the backend logic without an LLM |
 | LiveKit voice agent worker (`agent/agent.py`) | Written, **not run end to end**. Needs LiveKit and model keys. Nothing in this repo dispatches it to a room |
-| Browser audio | **Not wired.** The dashboard has no LiveKit client. "Create Call Session" only creates a call record |
+| Browser audio | Separate loopback lab, measured with generated clips. Dashboard session creation only saves a record. |
 | Outbound SIP / phone calls | **Not implemented.** `mode=sip` returns 403 without a trunk id and 501 with one |
-| Operator dashboard (Next.js) | Works against the backend (type-checked; `npm run build` not run in this audit) |
+| Operator dashboard (Next.js) | Local build and fictional dashboard exercised. No dialer. |
 | Live LLM behaviour | Measured once on 2026-10-06 against Gemini (12/12 adversarial scenarios), *before* the identity and auth changes below. Not re-run. Needs `GEMINI_API_KEY` |
 
-In short: it is a simulated backend with a hardened control plane, plus a text harness. The voice layer is a design and an untested worker.
+The local speech lab has no payment tool. The separate provider worker is unverified.
 
 ## Architecture
 
 ```
- Customer voice --> STT / LLM / TTS (providers) --> agent worker --HTTP + INTERNAL token--> /internal/calls/{call_id}/*
+ Local browser --> local Whisper --> deterministic preview --> temporary SQLite
+ Unverified voice --> STT / LLM / TTS (providers) --> agent worker --HTTP + INTERNAL token--> /internal/calls/{call_id}/*
  Operator browser (Next.js) ---------------------HTTP + OPERATOR token------------------>  /api/*
                                                                                               |
                                                                            FastAPI -> SQLite (customers, payments, calls, call_events)
@@ -180,7 +181,7 @@ CI runs the offline suites on Python 3.11 and 3.12.
 - `backend/` FastAPI app (`main.py`), auth (`security.py`), guards and outcomes (`recovery.py`), simulated payments, SQLite layer
 - `agent/` LiveKit worker, backend tool client, text harness, CLI simulation
 - `frontend/` Next.js operator dashboard
-- `evals/` offline evals, offline adversarial suite, live Gemini eval, methodology doc
+- `evals/` offline evals, offline adversarial suite, local route comparison, historical Gemini records
 - `docs/` decisions, threat model, versions, progress, roadmap (Indian-language speech-to-speech, aspirational)
 
 ## License
